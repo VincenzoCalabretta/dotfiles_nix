@@ -10,6 +10,10 @@ if [[ $- == *i* ]]; then
     source "$HOME/.config/bash/blesh/ble.sh" --noattach
 fi
 
+# Default editor for commands launched from interactive shells.
+export EDITOR=nvim
+export VISUAL=nvim
+
 # ---- From the Backup ----
 HISTFILE=~/.histfile
 HISTSIZE=1000000
