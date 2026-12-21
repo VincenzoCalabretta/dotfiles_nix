@@ -1,3 +1,24 @@
+local sidekick_scroll = vim.api.nvim_create_augroup("sidekick_scroll", { clear = true })
+vim.api.nvim_create_autocmd("FileType", {
+	group = sidekick_scroll,
+	pattern = "sidekick_terminal",
+	callback = function(args)
+		-- Sidekick swaps its CLI window to a scratch scrollback buffer when
+		-- leaving terminal mode. In normal mode, scroll the viewport (like the
+		-- mouse wheel) instead of moving the cursor around.
+		vim.keymap.set("n", "j", "<C-e>", {
+			buffer = args.buf,
+			silent = true,
+			desc = "Sidekick: Scroll down",
+		})
+		vim.keymap.set("n", "k", "<C-y>", {
+			buffer = args.buf,
+			silent = true,
+			desc = "Sidekick: Scroll up",
+		})
+	end,
+})
+
 return {
 	{
 		"folke/sidekick.nvim",
