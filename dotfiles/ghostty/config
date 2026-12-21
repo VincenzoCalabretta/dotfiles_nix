@@ -3,3 +3,9 @@ theme = TokyoNight Night
 class = ghostty
 command = tmux-new-terminal
 window-decoration = false
+# Ghostty's default puts each surface in a transient systemd scope with
+# KillMode=control-group. The tmux server started by the first surface inherits
+# that scope, so closing that terminal (or killing its tmux session) kills the
+# whole tmux server and every other session. The server belongs in
+# tmux.service, not in a terminal surface's cgroup.
+linux-cgroup = never

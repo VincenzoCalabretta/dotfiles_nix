@@ -1,5 +1,49 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
+let
+  inherit (pkgs) tmuxPlugins;
+  resurrect = tmuxPlugins.resurrect;
+  continuum = tmuxPlugins.continuum;
+
+  # tmux-resurrect's scripts call tmux, coreutils, grep/sed/awk, tar/gzip, ps
+  # etc. through PATH. A systemd user service starts with a minimal PATH, so
+  # prepend what they need; the tmux server (and its panes/plugins) inherit it.
+  tmuxRuntimePath = lib.makeBinPath [
+    pkgs.tmux
+    pkgs.bash
+    pkgs.coreutils
+    pkgs.gnugrep
+    pkgs.gnused
+    pkgs.gawk
+    pkgs.findutils
+    pkgs.gnutar
+    pkgs.gzip
+    pkgs.procps
+  ];
+
+  # Idempotent start/stop wrappers for the user service. Starting while a
+  # server is already running (e.g. during home-manager activation) must not
+  # create an extra session. Stopping saves the latest layout before killing
+  # the server so the next boot restores the current state, not just the last
+  # periodic autosave.
+  tmuxStart = pkgs.writeShellScript "tmux-start" ''
+    unset TMUX
+    export PATH="${tmuxRuntimePath}:$PATH"
+    if ${pkgs.tmux}/bin/tmux has-session 2>/dev/null; then
+      exit 0
+    fi
+    exec ${pkgs.tmux}/bin/tmux new-session -d
+  '';
+
+  tmuxStop = pkgs.writeShellScript "tmux-save-and-stop" ''
+    unset TMUX
+    export PATH="${tmuxRuntimePath}:$PATH"
+    if ${pkgs.tmux}/bin/tmux has-session 2>/dev/null; then
+      ${resurrect}/share/tmux-plugins/resurrect/scripts/save.sh quiet >/dev/null 2>&1 || true
+      ${pkgs.tmux}/bin/tmux kill-server 2>/dev/null || true
+    fi
+  '';
+in
 {
   home.packages = with pkgs; [
     tmux
@@ -12,7 +56,25 @@
 
   xdg.configFile."tmux/tmux.conf".text = ''
     set-option -g default-shell ${pkgs.bash}/bin/bash
-    set-option -g default-command "exec ${pkgs.bash}/bin/bash -l"
+    # No leading "exec": resurrect prepends "exec" itself when replaying pane
+    # contents ("cat …; exec $default-command"), and "exec exec …" makes the
+    # restored pane exit immediately, taking the whole restored session with it.
+    set-option -g default-command "${pkgs.bash}/bin/bash -l"
+
+    # tmux-resurrect + tmux-continuum: persist session/window/pane layout and
+    # scrollback across tmux server restarts and machine reboots.
+    set -g @continuum-restore 'on'
+    set -g @continuum-save-interval '5'
+    # tmux-continuum otherwise runs `systemctl --user disable tmux.service` at
+    # plugin load. The tmux.service unit below is declarative, so keep
+    # continuum's boot integration enabled to stop it disabling our unit.
+    set -g @continuum-boot 'on'
+    set -g @resurrect-capture-pane-contents 'on'
+    run-shell ${resurrect}/share/tmux-plugins/resurrect/resurrect.tmux
+    # -b: continuum spawns a background restore (sleep 1); without -b tmux
+    # waits on it while sourcing the config, so the first client's new-session
+    # runs after restore and leaves an extra unnamed session behind.
+    run-shell -b ${continuum}/share/tmux-plugins/continuum/continuum.tmux
   '' + builtins.readFile ../dotfiles/tmux/tmux.conf;
 
   xdg.configFile."tmux/tmux_i3_like.conf".source =
@@ -26,4 +88,22 @@
     ../dotfiles/tmux/tmux-cht-languages;
   home.file.".tmux-cht-command".source =
     ../dotfiles/tmux/tmux-cht-command;
+
+  # Start the tmux server at login so continuum restores the saved sessions
+  # without waiting for a terminal to be opened. Name matches the unit that
+  # tmux-continuum's @continuum-boot integration expects (tmux.service).
+  systemd.user.services.tmux = {
+    Unit = {
+      Description = "tmux server with resurrect/continuum session persistence";
+      Documentation = [ "man:tmux(1)" ];
+    };
+    Service = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      Environment = [ "DISPLAY=:0" ];
+      ExecStart = "${tmuxStart}";
+      ExecStop = "${tmuxStop}";
+    };
+    Install.WantedBy = [ "default.target" ];
+  };
 }
