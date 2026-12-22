@@ -5,9 +5,24 @@ let
   resurrect = tmuxPlugins.resurrect;
   continuum = tmuxPlugins.continuum;
 
+  # Copy the helper scripts into the Nix store and point tmux.conf at this
+  # immutable store path by absolute path. The tmux server started by systemd
+  # has a minimal PATH (it does not source shell profiles), so bare command
+  # names like `tmux-sessionizer` fail inside bindings; relying on
+  # ~/.config/tmux/scripts also only works while home-manager's generation is
+  # linked. The store path is stable for a given script tree and works in both
+  # cases.
+  tmuxScriptsSource = ../dotfiles/tmux/scripts;
+  tmuxScripts = "${tmuxScriptsSource}";
+  tmuxConf = lib.replaceStrings
+    [ "@TMUX_SCRIPTS@" "@TMUX@" ]
+    [ tmuxScripts "${pkgs.tmux}" ]
+    (builtins.readFile ../dotfiles/tmux/tmux.conf);
+
   # tmux-resurrect's scripts call tmux, coreutils, grep/sed/awk, tar/gzip, ps
   # etc. through PATH. A systemd user service starts with a minimal PATH, so
   # prepend what they need; the tmux server (and its panes/plugins) inherit it.
+  # Helper scripts invoked by bindings also rely on these runtime tools.
   tmuxRuntimePath = lib.makeBinPath [
     pkgs.tmux
     pkgs.bash
@@ -19,6 +34,14 @@ let
     pkgs.gnutar
     pkgs.gzip
     pkgs.procps
+    # tmux-sessionizer / tmux-cht.sh / randr_toggle_displays.py dependencies
+    pkgs.fzf
+    pkgs.python3
+    pkgs.direnv
+    pkgs.xrandr
+    pkgs.xclip
+    pkgs.curl
+    pkgs.less
   ];
 
   # Idempotent start/stop wrappers for the user service. Starting while a
@@ -42,6 +65,18 @@ let
       ${resurrect}/share/tmux-plugins/resurrect/scripts/save.sh quiet >/dev/null 2>&1 || true
       ${pkgs.tmux}/bin/tmux kill-server 2>/dev/null || true
     fi
+  '';
+
+  # Wrapper around resurrect's restore script. The session renumber hook skips
+  # renames while @tmux-restoring is set, so explicitly named sessions in the
+  # saved layout (including a legacy "0") keep their names during restore.
+  tmuxRestore = pkgs.writeShellScript "tmux-restore" ''
+    export PATH="${tmuxRuntimePath}:$PATH"
+    ${pkgs.tmux}/bin/tmux set-option -g @tmux-restoring 1
+    ${resurrect}/share/tmux-plugins/resurrect/scripts/restore.sh "$@"
+    rc=$?
+    ${pkgs.tmux}/bin/tmux set-option -gu @tmux-restoring
+    exit "$rc"
   '';
 in
 {
@@ -71,17 +106,19 @@ in
     set -g @continuum-boot 'on'
     set -g @resurrect-capture-pane-contents 'on'
     run-shell ${resurrect}/share/tmux-plugins/resurrect/resurrect.tmux
+    set -g @resurrect-restore-script-path ${tmuxRestore}
+    bind-key C-r run-shell ${tmuxRestore}
     # -b: continuum spawns a background restore (sleep 1); without -b tmux
     # waits on it while sourcing the config, so the first client's new-session
     # runs after restore and leaves an extra unnamed session behind.
     run-shell -b ${continuum}/share/tmux-plugins/continuum/continuum.tmux
-  '' + builtins.readFile ../dotfiles/tmux/tmux.conf;
+  '' + tmuxConf;
 
   xdg.configFile."tmux/tmux_i3_like.conf".source =
     ../dotfiles/tmux/tmux_i3_like.conf;
 
   xdg.configFile."tmux/scripts".source =
-    ../dotfiles/tmux/scripts;
+    tmuxScripts;
 
   # Data files for tmux-cht.sh cheatsheet script
   home.file.".tmux-cht-languages".source =
