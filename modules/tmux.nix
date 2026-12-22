@@ -66,18 +66,6 @@ let
       ${pkgs.tmux}/bin/tmux kill-server 2>/dev/null || true
     fi
   '';
-
-  # Wrapper around resurrect's restore script. The session renumber hook skips
-  # renames while @tmux-restoring is set, so explicitly named sessions in the
-  # saved layout (including a legacy "0") keep their names during restore.
-  tmuxRestore = pkgs.writeShellScript "tmux-restore" ''
-    export PATH="${tmuxRuntimePath}:$PATH"
-    ${pkgs.tmux}/bin/tmux set-option -g @tmux-restoring 1
-    ${resurrect}/share/tmux-plugins/resurrect/scripts/restore.sh "$@"
-    rc=$?
-    ${pkgs.tmux}/bin/tmux set-option -gu @tmux-restoring
-    exit "$rc"
-  '';
 in
 {
   home.packages = with pkgs; [
@@ -106,8 +94,6 @@ in
     set -g @continuum-boot 'on'
     set -g @resurrect-capture-pane-contents 'on'
     run-shell ${resurrect}/share/tmux-plugins/resurrect/resurrect.tmux
-    set -g @resurrect-restore-script-path ${tmuxRestore}
-    bind-key C-r run-shell ${tmuxRestore}
     # -b: continuum spawns a background restore (sleep 1); without -b tmux
     # waits on it while sourcing the config, so the first client's new-session
     # runs after restore and leaves an extra unnamed session behind.
