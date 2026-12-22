@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+
+# tmux has no session-base-index option: unnamed sessions are always created as
+# "0", "1", ... . Rename a freshly created implicit "0" session to the lowest
+# free positive integer so default session names start at 1, like windows and
+# panes (base-index/pane-base-index).
+set -euo pipefail
+
+socket=$1
+session=$2
+
+if [[ -z "$socket" || "$session" != "0" ]]; then
+    exit 0
+fi
+
+tmux_cmd=(tmux -S "$socket")
+
+# tmux-resurrect restores explicitly named sessions (including a legacy "0")
+# and needs their names to stay stable while replaying the saved layout.
+if [[ -n "$("${tmux_cmd[@]}" show-options -gqv @tmux-restoring 2>/dev/null)" ]]; then
+    exit 0
+fi
+
+"${tmux_cmd[@]}" has-session -t "=$session" 2>/dev/null || exit 0
+
+next=1
+while "${tmux_cmd[@]}" has-session -t "=$next" 2>/dev/null; do
+    next=$((next + 1))
+done
+
+"${tmux_cmd[@]}" rename-session -t "=$session" "$next"
