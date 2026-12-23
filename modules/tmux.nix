@@ -124,6 +124,14 @@ in
     # continuum's boot integration enabled to stop it disabling our unit.
     set -g @continuum-boot 'on'
     set -g @resurrect-capture-pane-contents 'on'
+    # tmux-resurrect's generic process restore cannot reconstruct Nix-wrapped
+    # commands or TUI state. Disable it; tmux-pane-state.py records raw pane
+    # cwd, replays nvim with its file arguments, and reopens the exact
+    # opencode session/tab in the pane where it was running.
+    set -g @resurrect-processes 'false'
+    set -g @resurrect-hook-post-save-layout '${tmuxScripts}/tmux-pane-state.py save'
+    set -g @resurrect-hook-pre-restore-all '${tmuxScripts}/tmux-pane-state.py pre-restore'
+    set -g @resurrect-hook-post-restore-all '${tmuxScripts}/tmux-pane-state.py post-restore'
     run-shell ${resurrect}/share/tmux-plugins/resurrect/resurrect.tmux
     set -g @resurrect-restore-script-path ${tmuxRestore}
     bind-key C-r run-shell ${tmuxRestore}
