@@ -42,4 +42,5 @@
   ];
 
   xdg.configFile."i3".source = ../dotfiles/i3;
+  xdg.configFile."i3blocks".source = ../dotfiles/i3blocks;
 }

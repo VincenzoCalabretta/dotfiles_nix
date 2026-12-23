@@ -1,0 +1,34 @@
+# i3blocks configuration for the i3bar status line.
+
+separator=true
+separator_block_width=15
+
+# Total upstream/downstream throughput across physical NICs.
+[network]
+command=$HOME/.config/i3blocks/scripts/network-speed.sh
+interval=persist
+
+# Connected wired/wireless link name.
+[wifi]
+command=nmcli -t -f TYPE,STATE,CONNECTION device status 2>/dev/null | awk -F: '($1 == "wifi" || $1 == "ethernet") && $2 == "connected" { printf "%s: %s\n", ($1 == "wifi" ? "W" : "E"), $3 }'
+interval=10
+
+[load]
+command=cut -d' ' -f1-3 /proc/loadavg
+interval=5
+
+[memory]
+command=awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{printf "%.1f GiB\n", (t-a)/1048576}' /proc/meminfo
+interval=10
+
+[disk]
+command=df -h --output=avail / | tail -1 | tr -d ' '
+interval=60
+
+[battery]
+command=for b in /sys/class/power_supply/BAT*; do [ -r "$b/capacity" ] && printf 'BAT %s%% %s\n' "$(cat "$b/capacity")" "$(cat "$b/status")" && break; done
+interval=30
+
+[time]
+command=date '+%Y-%m-%d %H:%M:%S'
+interval=1
