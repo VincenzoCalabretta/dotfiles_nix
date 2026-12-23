@@ -5,6 +5,25 @@ let
   resurrect = tmuxPlugins.resurrect;
   continuum = tmuxPlugins.continuum;
 
+  # tmux 3.8 has an upstream crash (issue #5728): killing the session/window
+  # containing a choose-tree pane from that pane's prompt (prefix w, x, y)
+  # destroys the pane's window and then mode_tree_draw() dereferences the NULL
+  # wp->window, killing the whole server and every session. Fixed in 3.8a.
+  # Keep this override only until nixpkgs ships 3.8a or newer.
+  tmux =
+    if lib.versionAtLeast pkgs.tmux.version "3.8a" then
+      pkgs.tmux
+    else
+      pkgs.tmux.overrideAttrs (_: {
+        version = "3.8a";
+        src = pkgs.fetchFromGitHub {
+          owner = "tmux";
+          repo = "tmux";
+          tag = "3.8a";
+          hash = "sha256-mRgO/v2xjkkzmH5PjkQXJ3yjW4JzDM7ocHID/O/1cM8=";
+        };
+      });
+
   # Copy the helper scripts into the Nix store and point tmux.conf at this
   # immutable store path by absolute path. The tmux server started by systemd
   # has a minimal PATH (it does not source shell profiles), so bare command
@@ -16,7 +35,7 @@ let
   tmuxScripts = "${tmuxScriptsSource}";
   tmuxConf = lib.replaceStrings
     [ "@TMUX_SCRIPTS@" "@TMUX@" ]
-    [ tmuxScripts "${pkgs.tmux}" ]
+    [ tmuxScripts "${tmux}" ]
     (builtins.readFile ../dotfiles/tmux/tmux.conf);
 
   # tmux-resurrect's scripts call tmux, coreutils, grep/sed/awk, tar/gzip, ps
@@ -24,7 +43,7 @@ let
   # prepend what they need; the tmux server (and its panes/plugins) inherit it.
   # Helper scripts invoked by bindings also rely on these runtime tools.
   tmuxRuntimePath = lib.makeBinPath [
-    pkgs.tmux
+    tmux
     pkgs.bash
     pkgs.coreutils
     pkgs.gnugrep
@@ -52,18 +71,18 @@ let
   tmuxStart = pkgs.writeShellScript "tmux-start" ''
     unset TMUX
     export PATH="${tmuxRuntimePath}:$PATH"
-    if ${pkgs.tmux}/bin/tmux has-session 2>/dev/null; then
+    if ${tmux}/bin/tmux has-session 2>/dev/null; then
       exit 0
     fi
-    exec ${pkgs.tmux}/bin/tmux new-session -d
+    exec ${tmux}/bin/tmux new-session -d
   '';
 
   tmuxStop = pkgs.writeShellScript "tmux-save-and-stop" ''
     unset TMUX
     export PATH="${tmuxRuntimePath}:$PATH"
-    if ${pkgs.tmux}/bin/tmux has-session 2>/dev/null; then
+    if ${tmux}/bin/tmux has-session 2>/dev/null; then
       ${resurrect}/share/tmux-plugins/resurrect/scripts/save.sh quiet >/dev/null 2>&1 || true
-      ${pkgs.tmux}/bin/tmux kill-server 2>/dev/null || true
+      ${tmux}/bin/tmux kill-server 2>/dev/null || true
     fi
   '';
 
@@ -72,10 +91,10 @@ let
   # saved layout (including a legacy "0") keep their names during restore.
   tmuxRestore = pkgs.writeShellScript "tmux-restore" ''
     export PATH="${tmuxRuntimePath}:$PATH"
-    ${pkgs.tmux}/bin/tmux set-option -g @tmux-restoring 1
+    ${tmux}/bin/tmux set-option -g @tmux-restoring 1
     ${resurrect}/share/tmux-plugins/resurrect/scripts/restore.sh "$@"
     rc=$?
-    ${pkgs.tmux}/bin/tmux set-option -gu @tmux-restoring
+    ${tmux}/bin/tmux set-option -gu @tmux-restoring
     exit "$rc"
   '';
 in
