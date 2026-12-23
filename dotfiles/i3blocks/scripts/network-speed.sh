@@ -16,6 +16,7 @@ read_totals() {
   while IFS= read -r line; do
     [[ $line == *:* ]] || continue
     iface=${line%%:*}
+    iface=${iface//[[:space:]]/}
     rest=${line#*:}
     read -ra fields <<<"$rest"
 

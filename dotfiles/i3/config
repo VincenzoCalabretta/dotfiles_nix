@@ -150,6 +150,15 @@ bindsym $mod+r mode "resize"
 bar {
         status_command i3blocks
         tray_output primary
+        colors {
+                background #1e1e2e
+                statusline #cdd6f4
+                separator #6c7086
+                focused_workspace  #77dd77 #285577 #ffffff
+                active_workspace   #cdd6f4 #333333 #cdd6f4
+                inactive_workspace #6c7086 #1e1e2e #6c7086
+                urgent_workspace   #ffffff #900000 #ffffff
+        }
 }
 # ------------------------------------------
 # CUSTOM WORKSPACE assignments
