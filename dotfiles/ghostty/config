@@ -1,6 +1,5 @@
 font-size = 8
 theme = TokyoNight Night
-class = ghostty
 command = tmux-new-terminal
 window-decoration = false
 # Ghostty's default puts each surface in a transient systemd scope with
