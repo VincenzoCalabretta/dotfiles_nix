@@ -73,6 +73,15 @@ in
     #  - a resolvable user name for nix.settings.trusted-users
     systemd.services."gitea-runner-${cfg.name}" = {
       environment.HOME = mkForce "/var/lib/forgejo-runner";
+      # The nixpkgs module hardcodes these three paths under
+      # /var/lib/gitea-runner/<name> independently of StateDirectory and
+      # WorkingDirectory. Because we override those to use forgejo-runner
+      # paths, the registration ExecStartPre must point at the same place or
+      # it fails writing .token-hash/.labels into a directory that was never
+      # created.
+      environment.INSTANCE_DIR = mkForce "/var/lib/forgejo-runner/${cfg.name}";
+      environment.TOKEN_HASH_FILE = mkForce "/var/lib/forgejo-runner/${cfg.name}/.token-hash";
+      environment.LABELS_FILE = mkForce "/var/lib/forgejo-runner/${cfg.name}/.labels";
       # The runner's own Gitea/Forgejo API client honors settings.runner.insecure
       # above, but job checkout shells out to plain git/libcurl, which reads the
       # system OpenSSL trust store instead — so it needs its own opt-out for the
@@ -99,6 +108,7 @@ in
     systemd.tmpfiles.rules = [
       "d /etc/forgejo-runner 0700 root root -"
       "d /var/lib/forgejo-runner/.ssh 0700 forgejo-runner forgejo-runner -"
+      "d /var/lib/forgejo-runner/${cfg.name} 0755 forgejo-runner forgejo-runner -"
     ];
 
     # The runner user needs nix trust to avoid sandbox / substituter restrictions.
