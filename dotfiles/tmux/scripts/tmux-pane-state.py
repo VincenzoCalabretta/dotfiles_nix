@@ -201,6 +201,47 @@ def title_candidates(pane_title: str) -> list[str]:
     return result
 
 
+def title_prefix(candidate: str) -> str | None:
+    """Return the prefix of a title truncated with an ellipsis, if any."""
+    for suffix in ("…", "..."):
+        if candidate.endswith(suffix):
+            prefix = candidate[: -len(suffix)].rstrip()
+            if prefix:
+                return prefix
+    return None
+
+
+def tab_session_for_title(tabs: list[dict], title: str) -> str | None:
+    """Find a tab on the current project, allowing truncated titles.
+
+    An exact match wins.  Otherwise a title ending in an ellipsis matches a
+    unique tab whose title starts with that prefix; an ambiguous prefix is
+    left unresolved rather than guessing the wrong session.
+    """
+    exact: list[str] = []
+    prefix = title_prefix(title)
+    prefixed: list[str] = []
+    for tab in tabs:
+        if not isinstance(tab, dict):
+            continue
+        session = tab.get("sessionID")
+        tab_title = tab.get("title")
+        if not session or not isinstance(tab_title, str):
+            continue
+        normalized = tab_title.strip()
+        if normalized == title:
+            if session not in exact:
+                exact.append(session)
+        elif prefix and normalized.startswith(prefix):
+            if session not in prefixed:
+                prefixed.append(session)
+    if exact:
+        return exact[0]
+    if len(prefixed) == 1:
+        return prefixed[0]
+    return None
+
+
 def opencode_tab_maps() -> list[dict[str, list[dict[str, str]]]]:
     state = Path(
         os.environ.get("XDG_STATE_HOME", Path.home() / ".local" / "state")
@@ -234,35 +275,23 @@ def opencode_session_from_tabs(cwd: str, title: str) -> str | None:
     except OSError:
         pass
 
-    title_map = None
+    # Only consult the entry for this pane's project.  Falling back to a
+    # same-named tab in another project opens the wrong session when several
+    # projects/panes have opencode tabs.
     for cwd_map in opencode_tab_maps():
         for path in paths:
             entry = cwd_map.get(path)
-            if entry:
-                title_map = entry.get("tabs", [])
-                break
-        if title_map is not None:
-            break
-        # Fall back to a unique title match in any recorded project.
-        matches = []
-        for entry in cwd_map.values():
             if not isinstance(entry, dict):
                 continue
-            for tab in entry.get("tabs", []):
-                if isinstance(tab, dict) and tab.get("title") == title:
-                    matches.append(tab.get("sessionID"))
-        matches = [match for match in matches if match]
-        if len(set(matches)) == 1:
-            return matches[0]
-
-    if title_map:
-        for tab in title_map:
-            if isinstance(tab, dict) and tab.get("title") == title:
-                return tab.get("sessionID")
+            session = tab_session_for_title(entry.get("tabs", []), title)
+            if session:
+                return session
     return None
 
 
-def opencode_session_from_db(title: str) -> str | None:
+def opencode_session_from_db(
+    title: str, directory: str | None = None
+) -> str | None:
     db = Path.home() / ".local" / "share" / "opencode" / "opencode.db"
     if not db.exists():
         return None
@@ -270,17 +299,67 @@ def opencode_session_from_db(title: str) -> str | None:
         con = sqlite3.connect(f"file:{db}?mode=ro", uri=True, timeout=1.0)
     except sqlite3.Error:
         return None
+
+    directories: list[str] = []
+    if directory:
+        directories.append(directory)
+        try:
+            real = os.path.realpath(directory)
+            if real not in directories:
+                directories.append(real)
+        except OSError:
+            pass
+
     try:
         for table in ("session_v2", "session"):
             try:
-                row = con.execute(
-                    f"SELECT id FROM {table} WHERE title = ? ORDER BY rowid DESC LIMIT 1",
-                    (title,),
-                ).fetchone()
+                columns = {
+                    row[1] for row in con.execute(f"PRAGMA table_info({table})")
+                }
             except sqlite3.Error:
                 continue
+            if "id" not in columns or "title" not in columns:
+                continue
+            if directory and "directory" not in columns:
+                continue
+
+            dir_clause = ""
+            dir_params: list[str] = []
+            if directory:
+                placeholders = ",".join("?" for _ in directories)
+                dir_clause = f" AND directory IN ({placeholders})"
+                dir_params = directories
+
+            try:
+                row = con.execute(
+                    f"SELECT id FROM {table} WHERE title = ?{dir_clause} "
+                    "ORDER BY rowid DESC LIMIT 1",
+                    (title, *dir_params),
+                ).fetchone()
+            except sqlite3.Error:
+                row = None
             if row:
                 return row[0]
+
+            prefix = title_prefix(title)
+            if prefix:
+                try:
+                    rows = con.execute(
+                        f"SELECT id FROM {table} "
+                        f"WHERE substr(title, 1, ?) = ?{dir_clause} "
+                        "ORDER BY rowid DESC",
+                        (len(prefix), prefix, *dir_params),
+                    ).fetchall()
+                except sqlite3.Error:
+                    rows = []
+                ids = []
+                for (session_id,) in rows:
+                    if session_id and session_id not in ids:
+                        ids.append(session_id)
+                if len(ids) == 1:
+                    return ids[0]
+                if len(ids) > 1:
+                    return None
     finally:
         con.close()
     return None
@@ -298,8 +377,10 @@ def resolve_opencode_session(pane: dict[str, str]) -> str | None:
             return session
 
     # The SQLite DB is a slower but stable fallback (titles are session titles).
+    # Restrict it to the pane's directory too, so duplicate titles in other
+    # projects cannot steal the restore.
     for candidate in candidates:
-        session = opencode_session_from_db(candidate)
+        session = opencode_session_from_db(candidate, pane["cwd"])
         if session:
             return session
     return None

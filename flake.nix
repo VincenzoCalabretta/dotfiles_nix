@@ -159,6 +159,40 @@
           touch "$out"
         '';
 
+        # Unit tests for tmux-pane-state.py (fake tmux) plus a real-tmux
+        # integration test that saves/restores multiple sessions and many
+        # panes through tmux-resurrect.
+        tmux-pane-state = pkgs.runCommand "tmux-pane-state-test" {
+          nativeBuildInputs = [
+            pkgs.python3
+            pkgs.tmux
+            pkgs.bash
+            pkgs.hostname
+            pkgs.coreutils
+            pkgs.gnugrep
+            pkgs.gnused
+            pkgs.gawk
+            pkgs.findutils
+            pkgs.gzip
+            pkgs.gnutar
+          ];
+        } ''
+          export HOME="$TMPDIR/home"
+          mkdir -p "$HOME"
+          # The sandbox has no /usr/bin/env, and tmux-resurrect invokes helper
+          # scripts directly; copy and patch shebangs before running them.
+          cp -r ${pkgs.tmuxPlugins.resurrect}/share/tmux-plugins/resurrect/scripts \
+            "$TMPDIR/resurrect-scripts"
+          chmod -R u+w "$TMPDIR/resurrect-scripts"
+          patchShebangs "$TMPDIR/resurrect-scripts"
+          TMUX_PANE_STATE_SCRIPT=${./dotfiles/tmux/scripts/tmux-pane-state.py} \
+          TMUX_PANE_STATE_INTEGRATION=1 \
+          RESURRECT_SAVE="$TMPDIR/resurrect-scripts/save.sh" \
+          RESURRECT_RESTORE="$TMPDIR/resurrect-scripts/restore.sh" \
+            python3 ${./tests/tmux-pane-state-test.py}
+          touch "$out"
+        '';
+
         # Runs dotfiles/nvim/lua/dap_modules' own plenary test suite and
         # renders its line-coverage HTML report (see
         # dotfiles/nvim/lua/dap_modules/README.md's "Testing" section) as a
