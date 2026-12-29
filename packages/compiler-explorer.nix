@@ -15,17 +15,17 @@
 
 buildNpmPackage rec {
   pname = "compiler-explorer";
-  version = "unstable-2026-08-22";
+  version = "unstable-2026-12-28";
 
   src = fetchFromGitHub {
     owner = "compiler-explorer";
     repo = "compiler-explorer";
-    rev = "b024d90279b7d65023d5339dee131e263b6d1a35";
-    hash = "sha256-KuXffxZ2kXX8lwudIFmaPoZTH6lqQ90YlyzbdQzrOOE=";
+    rev = "e60e568b6306e849585f6c69d0a92aa2f80c15c2";
+    hash = "sha256-jH6HudSL2qJH6gys8BJfdXw0wliNMxsavSIQhZW+++c=";
   };
 
   nodejs = nodejs_24;
-  npmDepsHash = "sha256-Dacq+B4LfCZsKnTEtppaEq+WPu1Go8qIj6XMcjvpRSE=";
+  npmDepsHash = "sha256-HuMq9mfUoeO3QJXeN15iwrMY4uYx6XFsVIXa8lbm/u0=";
   makeCacheWritable = true;
   CYPRESS_INSTALL_BINARY = "0";
 
