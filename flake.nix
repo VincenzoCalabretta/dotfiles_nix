@@ -158,6 +158,14 @@
             nvim --clean -l ${./tests/render-markdown-br.lua}
           touch "$out"
         '';
+        render-markdown-literal = pkgs.runCommand "render-markdown-literal-test" {
+          nativeBuildInputs = [ pkgs.neovim ];
+        } ''
+          export HOME="$TMPDIR"
+          NVIM_CONFIG_DIR=${./dotfiles/nvim} \
+            nvim --clean -l ${./tests/render-markdown-literal.lua}
+          touch "$out"
+        '';
         nvim-game = pkgs.runCommand "nvim-game-test" {
           nativeBuildInputs = [ pkgs.neovim ];
         } ''

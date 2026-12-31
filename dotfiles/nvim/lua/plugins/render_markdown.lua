@@ -13,6 +13,10 @@ return {
 		dir = plugin_path(),
 		name = "render-markdown.nvim",
 		ft = "markdown",
+		-- At startup, so it is in place before any Markdown is highlighted.
+		init = function()
+			require("render_markdown_literal").setup()
+		end,
 		opts = {
 			-- Stay rendered in insert mode too; only the cursor line shows raw.
 			render_modes = true,
