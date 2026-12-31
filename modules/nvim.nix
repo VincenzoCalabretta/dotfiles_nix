@@ -83,6 +83,13 @@ in
 
     xdg.configFile."nvim".source = ../dotfiles/nvim;
 
+    # render-markdown.nvim comes from nixpkgs, not from a Lazy clone: no
+    # first-run network access, no rewrite of the read-only lockfile, and the
+    # version only moves with flake.lock, which matters because
+    # lua/render_markdown_br.lua patches its internals.
+    xdg.configFile."render-markdown-nvim/plugin-path".text =
+      toString pkgs.vimPlugins.render-markdown-nvim;
+
     home.sessionVariables = lib.mkIf cfg.enable {
       COMPILER_EXPLORER_URL = cfg.url;
     };

@@ -148,6 +148,16 @@
             +qa
           touch "$out"
         '';
+        # Guards lua/render_markdown_br.lua, which patches plugin internals.
+        render-markdown-br = pkgs.runCommand "render-markdown-br-test" {
+          nativeBuildInputs = [ pkgs.neovim ];
+        } ''
+          export HOME="$TMPDIR"
+          RENDER_MARKDOWN_PATH=${pkgs.vimPlugins.render-markdown-nvim} \
+          NVIM_CONFIG_DIR=${./dotfiles/nvim} \
+            nvim --clean -l ${./tests/render-markdown-br.lua}
+          touch "$out"
+        '';
         nvim-game = pkgs.runCommand "nvim-game-test" {
           nativeBuildInputs = [ pkgs.neovim ];
         } ''
